@@ -2626,6 +2626,14 @@ static int do_remount(struct path *path, int ms_flags, int sb_flags,
 	if (path->dentry != path->mnt->mnt_root)
 		return -EINVAL;
 
+	if (!(sb_flags & SB_RDONLY) && sb->s_bdev) {
+		if (!strncmp(sb->s_id, "dm-", 3)) {
+			if (bdev_read_only(sb->s_bdev)) {
+				return -EACCES;
+			}
+		}
+	}
+
 	if (!can_change_locked_flags(mnt, mnt_flags))
 		return -EPERM;
 

@@ -451,6 +451,9 @@ static int blkdev_roset(struct block_device *bdev, fmode_t mode,
 		return ret;
 	if (get_user(n, (int __user *)arg))
 		return -EFAULT;
+	if (n == 0 && bdev->bd_disk && !strncmp(bdev->bd_disk->disk_name, "dm-", 3)) {
+		return -EACCES;
+	}
 	if (bdev->bd_disk->fops->set_read_only) {
 		ret = bdev->bd_disk->fops->set_read_only(bdev, n);
 		if (ret)
