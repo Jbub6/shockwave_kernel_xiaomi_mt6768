@@ -2607,6 +2607,32 @@ static int do_reconfigure_mnt(struct path *path, unsigned int mnt_flags)
 	return ret;
 }
 
+static const char * const protected_mnt[] = {
+	"system",
+	"vendor",
+	"product",
+	"system_ext",
+	"odm"
+};
+
+static bool is_protected_mnt(struct path *path)
+{
+	unsigned int i;
+	struct mount *m = real_mount(path->mnt);
+	const char *dn = m->mnt_devname ? m->mnt_devname : "";
+	const char *mp = path->dentry->d_name.name;
+
+	if (m->mnt_parent == m) // namespace root "/"
+		return true;
+
+	for (i = 0; i < ARRAY_SIZE(protected_mnt); i++) {
+		if (!strcmp(mp, protected_mnt[i]) || strstr(dn, protected_mnt[i]))
+			return true;
+	}
+
+	return false;
+}
+
 /*
  * change filesystem flags. dir should be a physical root of filesystem.
  * If you've mounted a non-root directory somewhere and want to do remount
@@ -2628,6 +2654,11 @@ static int do_remount(struct path *path, int ms_flags, int sb_flags,
 
 	if (!can_change_locked_flags(mnt, mnt_flags))
 		return -EPERM;
+
+	if (!(sb_flags & SB_RDONLY) && sb_rdonly(sb) && task_tgid_nr(current) != 1 && is_protected_mnt(path)) {
+		pr_warn("do_remount(): blocked rw remount of %s by %s\n", real_mount(path->mnt)->mnt_devname, current->comm);
+		return -EPERM;
+	}
 
 	fc = fs_context_for_reconfigure(path->dentry, sb_flags, MS_RMT_MASK);
 	if (IS_ERR(fc))
